@@ -55,14 +55,15 @@ import json, os, sys, time
 
 args = sys.argv[1:]
 if args[:2] == ["session", "export"]:
-    print(json.dumps({"info": {"id": args[2], "cost": 0.0123,
+    directory = os.environ.get("FAKE_OPENCODE_DIR") or os.environ.get("PWD") or os.getcwd()
+    print(json.dumps({"info": {"id": args[2], "cost": 0.0123, "location": {"directory": directory},
         "tokens": {"input": 100, "output": 20, "cache": {"read": 5, "write": 7}}}}))
     sys.exit(0)
 
 prompt = sys.stdin.read()
 mode = os.environ.get("FAKE_OPENCODE_MODE", "answer")
 with open(os.environ["FAKE_OPENCODE_LOG"], "w") as log:
-    json.dump({"args": args, "config": os.environ.get("OPENCODE_CONFIG_CONTENT"), "prompt": prompt}, log)
+    json.dump({"args": args, "config": os.environ.get("OPENCODE_CONFIG_CONTENT"), "prompt": prompt, "pwd": os.environ.get("PWD")}, log)
 
 def emit(event):
     event.setdefault("sessionID", "ses_fake")

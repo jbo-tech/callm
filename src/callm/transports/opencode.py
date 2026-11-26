@@ -52,12 +52,14 @@ def call(
     timeout = timeout or entry.timeout
     before = _snapshot(workdir)
 
-    command = [binary(), "run", "--format", "json", "--auto", "-m", entry.model]
-    env = dict(os.environ)
+    # --standalone: a private server per run, so the injected read-only
+    # profile applies even when a background opencode service is running.
+    command = [binary(), "run", "--format", "json", "--auto", "--standalone", "-m", entry.model]
+    # opencode takes its working directory from $PWD, not from the process
+    # cwd: without this, it works in the caller's directory.
+    env = {**os.environ, "PWD": str(workdir)}
     if mode == "read_only":
-        # --standalone: a private server, so the injected profile is applied
-        # even when a background opencode service is already running.
-        command += ["--standalone", "--agent", READ_ONLY_AGENT]
+        command += ["--agent", READ_ONLY_AGENT]
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(READ_ONLY_CONFIG)
 
     timed_out = False
@@ -91,7 +93,7 @@ def call(
     ]
     errors = [_error_message(e) for e in events if e.get("type") == "error"]
     session_id = next((e["sessionID"] for e in events if e.get("sessionID")), None)
-    usage, reported_cost = _session_metrics(session_id, workdir)
+    usage, reported_cost, session_dir = _session_metrics(session_id, workdir)
 
     result = _result(
         name,
@@ -116,6 +118,9 @@ def call(
         )
     elif not result.text:
         result.status, result.error = "error", "no text in the agent output"
+    if session_dir is not None and Path(session_dir).resolve() != workdir.resolve():
+        result.status = "error"
+        result.error = f"opencode worked in {session_dir}, not in {workdir}"
 
     after = _snapshot(workdir)
     result.files_changed = sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
@@ -168,21 +173,25 @@ def _error_message(event: dict) -> str:
 
 def _session_metrics(
     session_id: str | None, workdir: Path
-) -> tuple[Usage, float | None]:
-    """Read tokens and cost from the session opencode just recorded. Best effort."""
+) -> tuple[Usage, float | None, str | None]:
+    """Read tokens, cost and directory of the session opencode just recorded.
+
+    Best effort: anything unreadable comes back as None.
+    """
     if not session_id:
-        return Usage(), None
+        return Usage(), None, None
     try:
         proc = subprocess.run(
             [binary(), "session", "export", session_id],
             cwd=workdir,
+            env={**os.environ, "PWD": str(workdir)},
             capture_output=True,
             text=True,
             timeout=30,
         )
         info = json.loads(proc.stdout).get("info", {})
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, AttributeError):
-        return Usage(), None
+        return Usage(), None, None
     tokens = info.get("tokens") or {}
     cache = tokens.get("cache") or {}
     usage = Usage(
@@ -192,7 +201,8 @@ def _session_metrics(
         cache_write_tokens=cache.get("write"),
     )
     cost = info.get("cost")
-    return usage, float(cost) if isinstance(cost, (int, float)) else None
+    directory = (info.get("location") or {}).get("directory")
+    return usage, float(cost) if isinstance(cost, (int, float)) else None, directory
 
 
 def _git(workdir: Path, *args: str) -> str | None:

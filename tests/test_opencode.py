@@ -36,15 +36,17 @@ def test_write_mode_reports_changed_files(fake_opencode, monkeypatch, git_repo):
 
     call = fake_opencode()
     assert call["prompt"] == "create a file"  # sent on stdin, never through a shell
-    assert call["args"][:6] == [
+    assert call["args"][:7] == [
         "run",
         "--format",
         "json",
         "--auto",
+        "--standalone",
         "-m",
         "opencode-go/kimi-k2.7-code",
     ]
     assert "--agent" not in call["args"]
+    assert call["pwd"] == str(git_repo.resolve())  # opencode reads $PWD, not the cwd
 
 
 def test_token_billing_keeps_the_reported_cost(fake_opencode, git_repo):
@@ -137,3 +139,11 @@ def test_files_changed_ignores_files_dirty_before_the_run(fake_opencode, monkeyp
     monkeypatch.setenv("FAKE_OPENCODE_MODE", "write")
     result = run("coder", "create a file", workdir=git_repo)
     assert result.files_changed == ["created.txt"]
+
+
+def test_a_session_in_another_directory_is_an_error(fake_opencode, monkeypatch, git_repo, tmp_path):
+    """opencode's background service can run the task in its own directory."""
+    monkeypatch.setenv("FAKE_OPENCODE_DIR", str(tmp_path / "elsewhere"))
+    result = run("coder", "hi", workdir=git_repo)
+    assert result.status == "error"
+    assert "not in" in result.error
