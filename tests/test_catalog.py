@@ -80,3 +80,9 @@ def test_unknown_name_lists_known_names(global_catalog, tmp_path):
     global_catalog(GLOBAL)
     with pytest.raises(CatalogError, match="coder, reviewer"):
         load_catalog(tmp_path).resolve("nope")
+
+
+def test_duplicate_keys_are_rejected(global_catalog, tmp_path):
+    global_catalog(GLOBAL + "  reviewer:\n    transport: opencode\n    model: other\n")
+    with pytest.raises(CatalogError, match="duplicate key 'reviewer'"):
+        load_catalog(tmp_path)
