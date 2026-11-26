@@ -1,13 +1,15 @@
 """Transport for the opencode agent CLI (the `cli` extra, standard library only).
 
 Two modes:
-- `write`: the agent edits the working directory. `files_changed` lists what
-  `git status` reports afterwards.
+- `write`: the agent edits the working directory.
 - `read_only`: the agent runs under an injected agent profile where `edit`,
   `bash` and `task` (subagents) are denied. Tests on opencode 2.0.12 showed
   that the built-in `plan` agent still lets the shell write, and that a
   subagent escapes a profile that only denies `edit` and `bash`. callm also
   compares the directory before and after, and reports a violation as an error.
+
+In both modes `files_changed` lists the files created, modified or deleted
+during the run (not-ignored files only), whatever state the tree was in before.
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ def call(
     if mode not in ("write", "read_only"):
         raise ValueError(f"Unknown mode {mode!r} (expected 'write' or 'read_only')")
     timeout = timeout or entry.timeout
-    before = _snapshot(workdir) if mode == "read_only" else None
+    before = _snapshot(workdir)
 
     command = [binary(), "run", "--format", "json", "--auto", "-m", entry.model]
     env = dict(os.environ)
@@ -99,7 +101,6 @@ def call(
         usage=usage,
         cost=reported_cost if entry.billing == "token" else None,
         session_id=session_id,
-        files_changed=_git_changes(workdir),
     )
     if timed_out:
         result.status, result.error = (
@@ -116,12 +117,11 @@ def call(
     elif not result.text:
         result.status, result.error = "error", "no text in the agent output"
 
-    if before is not None:
-        changed = sorted(set(before.items()) ^ set(_snapshot(workdir).items()))
-        if changed:
-            result.status = "error"
-            result.error = "read_only violated: the working directory changed"
-            result.files_changed = sorted({path for path, _ in changed})
+    after = _snapshot(workdir)
+    result.files_changed = sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+    if mode == "read_only" and result.files_changed:
+        result.status = "error"
+        result.error = "read_only violated: the working directory changed"
     return result
 
 
@@ -203,13 +203,6 @@ def _git(workdir: Path, *args: str) -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return proc.stdout if proc.returncode == 0 else None
-
-
-def _git_changes(workdir: Path) -> list[str] | None:
-    out = _git(workdir, "status", "--porcelain", "-uall")
-    if out is None:
-        return None
-    return [line[3:] for line in out.splitlines() if line]
 
 
 def _snapshot(workdir: Path) -> dict[str, tuple[int, int]]:

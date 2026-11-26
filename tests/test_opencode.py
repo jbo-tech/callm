@@ -130,3 +130,10 @@ def test_real_read_only_run(tmp_path, git_repo):
     ).stdout
     assert status == ""
     assert result.status == "ok", result.error
+
+
+def test_files_changed_ignores_files_dirty_before_the_run(fake_opencode, monkeypatch, git_repo):
+    (git_repo / "README.md").write_text("edited by hand\n")
+    monkeypatch.setenv("FAKE_OPENCODE_MODE", "write")
+    result = run("coder", "create a file", workdir=git_repo)
+    assert result.files_changed == ["created.txt"]

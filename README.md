@@ -83,7 +83,7 @@ each API key is set and that each opencode model is still listed by
 | `status` | `ok`, `tool_use`, `truncated`, `timeout` or `error` |
 | `text`, `error` | the answer, or why there is none |
 | `tool_calls`, `message` | API only: tools the model asked for (never executed) and the raw assistant message to append to the history |
-| `files_changed` | CLI only: paths `git status` reports after the run |
+| `files_changed` | CLI only: files created, modified or deleted during the run (git-ignored files excluded) |
 | `usage` | input, output and cache tokens when the backend reports them |
 | `cost`, `billing` | USD from the LiteLLM price table; `null` when unknown or on a subscription |
 | `duration_s`, `model`, `transport`, `name`, `session_id` | |
