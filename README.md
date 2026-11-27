@@ -29,6 +29,31 @@ uv add "callm[api] @ git+https://github.com/jbo-tech/callm"                # as 
 API keys are read from the environment, then from
 `~/.config/llm-provider-keys/providers.env`.
 
+## Command line
+
+```bash
+echo "Is this migration reversible? ..." | callm run reviewer     # prompt on stdin
+callm run reviewer --prompt-file question.md --json                # full envelope as JSON
+callm run delegate-coding --workdir ~/src/app --timeout 1800 --prompt-file task.md
+callm run oc-glm --mode read_only --workdir . --field caller=review --prompt "Critique src/"
+```
+
+| Option | Effect |
+|---|---|
+| `--prompt`, `--prompt-file` | the prompt; without either, it is read from stdin |
+| `--workdir` | opencode only: the directory the agent works in (default: current directory) |
+| `--mode read_only` | opencode only: the agent may read but not change anything (see below) |
+| `--timeout` | seconds, overrides the catalog entry |
+| `--project` | where to look for `callm.yaml` (default: the workdir) |
+| `--field KEY=VALUE` | adds a field to the journal line, repeatable |
+| `--json` | print the result envelope instead of the answer text |
+
+Without `--json`, the answer goes to stdout and a one-line summary to stderr:
+
+```
+[callm] reviewer · deepseek-v4-pro · ok · 4.2s · in=812 out=354 · $0.0011
+```
+
 ## Catalog
 
 A global catalog at `~/.config/callm/catalog.yaml` (or `$CALLM_CONFIG`), and
@@ -123,6 +148,18 @@ One JSON line per call, at the project's `journal:` path, otherwise at
 `~/.local/state/callm/runs.jsonl` (or `$CALLM_STATE_DIR/runs.jsonl`), with the
 project directory on every line. `--field KEY=VALUE` (or `log_fields=`) adds
 caller fields; a field that would overwrite a measured one is rejected.
+
+## Design choices
+
+| Choice | Why | Cost |
+|---|---|---|
+| A Python library plus a command, not an MCP server | applications import it, scripts and agent skills call the command; an MCP server only serves one client | none for MCP clients, which can call the command |
+| Transports as extras | an application that only calls APIs does not install subprocess code | the transport contract had to be fixed early |
+| The caller runs the tool loop | the core stays small and stateless | each caller writes its own loop (a dozen lines, see above) |
+| No LiteLLM dependency, only its price table as data | stay light and auditable: no third-party code runs on each call | prices must be refreshed with `scripts/refresh_pricing.py` |
+| One global catalog, overridden by name per project | one place for models, with project-specific choices where needed | an override replaces the whole entry, never single fields |
+| Journal declared by the project, global file as fallback | runs stay next to the project's own data, and no call goes unlogged | journals are spread across projects |
+| Strict configuration (unknown and duplicate keys rejected) | a typo fails loudly instead of being silently ignored | none |
 
 ## Development
 
