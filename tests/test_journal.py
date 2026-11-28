@@ -43,3 +43,27 @@ def test_without_journal_setting_lines_go_to_the_global_fallback(isolated, git_r
 def test_a_caller_field_cannot_overwrite_a_measured_one(git_repo):
     with pytest.raises(ValueError, match="cost"):
         run("coder", "hi", workdir=git_repo, log_fields={"cost": 0})
+
+
+def test_journal_command_prints_the_project_journal_then_the_global_one(
+    isolated, tmp_path, capsys
+):
+    from callm.cli import main
+
+    write_yaml(tmp_path / "proj" / "callm.yaml", "journal: logs/runs.jsonl\n")
+    assert main(["journal", "--project", str(tmp_path / "proj")]) == 0
+    project_journal = str((tmp_path / "proj" / "logs" / "runs.jsonl").resolve())
+    assert capsys.readouterr().out.splitlines() == [project_journal]
+
+    assert main(["journal", "--project", str(tmp_path / "proj"), "--all"]) == 0
+    global_journal = str(isolated / "state" / "runs.jsonl")
+    assert capsys.readouterr().out.splitlines() == [project_journal, global_journal]
+
+
+def test_journal_command_without_project_journal_prints_the_global_one_once(
+    isolated, tmp_path, capsys
+):
+    from callm.cli import main
+
+    assert main(["journal", "--project", str(tmp_path), "--all"]) == 0
+    assert capsys.readouterr().out.splitlines() == [str(isolated / "state" / "runs.jsonl")]

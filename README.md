@@ -171,6 +171,14 @@ One JSON line per call, at the project's `journal:` path, otherwise at
 project directory on every line. `--field KEY=VALUE` (or `log_fields=`) adds
 caller fields; a field that would overwrite a measured one is rejected.
 
+A tool that reads the journal should not guess its path. `callm journal
+[--project DIR]` prints where calls from that project are logged, and `--all`
+adds the global journal when it is a different file, one path per line:
+
+```bash
+callm journal --all | while read -r f; do [ -f "$f" ] && cat "$f"; done
+```
+
 ## Design choices
 
 | Choice | Why | Cost |

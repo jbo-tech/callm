@@ -1,4 +1,4 @@
-"""Command line: `callm run` and `callm models`."""
+"""Command line: `callm run`, `callm models` and `callm journal`."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from callm.catalog import CatalogError, OpenAICompatEntry, load_catalog
 from callm.core import run
+from callm.journal import fallback_journal_path
 from callm.keys import get_key
 
 EXIT_CODES = {"ok": 0, "tool_use": 0, "timeout": 124}
@@ -53,14 +54,40 @@ def main(argv: list[str] | None = None) -> int:
     p_models.add_argument("--project", type=Path)
     p_models.add_argument("--json", action="store_true")
 
+    p_journal = sub.add_parser(
+        "journal", help="print where calls from a project are logged"
+    )
+    p_journal.add_argument(
+        "--project", type=Path, help="where to look for callm.yaml (default: cwd)"
+    )
+    p_journal.add_argument(
+        "--all",
+        action="store_true",
+        help="also print the global journal, for readers that want every line",
+    )
+
     args = parser.parse_args(argv)
     try:
         if args.command == "run":
             return _run(args)
+        if args.command == "journal":
+            return _journal(args)
         return _models(args)
     except (CatalogError, ValueError) as exc:
         print(f"callm: {exc}", file=sys.stderr)
         return 2
+
+
+def _journal(args: argparse.Namespace) -> int:
+    """One path per line: the project's journal if it declares one, else the
+    global one. With --all, the global one is appended when it differs."""
+    catalog = load_catalog(args.project)
+    paths = [catalog.journal or fallback_journal_path()]
+    if args.all and fallback_journal_path() not in paths:
+        paths.append(fallback_journal_path())
+    for path in paths:
+        print(path)
+    return 0
 
 
 def _run(args: argparse.Namespace) -> int:
