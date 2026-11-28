@@ -97,10 +97,25 @@ models:
 
 ### Names and tags
 
-callm knows two things about an entry: its **name**, which is what you call,
-and its **tags**, which only serve `callm models --tag T`. callm gives tags no
-meaning of its own. The caller decides what a tag or a naming scheme stands
-for, and the catalog is where that convention is written down.
+An entry has a **name** and **tags**, and they do different jobs:
+
+- The **name** is the key under `models:`. It is the only thing callm uses
+  to choose a model: `callm run delegate-marketing` runs the entry named
+  `delegate-marketing`, and nothing else.
+- The **tags** never pick a model. They only filter the listing of
+  `callm models --tag T`, so several entries can share a tag.
+
+```yaml
+models:
+  delegate-marketing:        # name: what `callm run delegate-marketing` calls
+    transport: opencode
+    model: opencode-go/deepseek-v4.1-flash
+    tags: [delegate]         # tag: `callm models --tag delegate` lists it with the other routes
+```
+
+callm gives tags no meaning of its own. The caller decides what a tag or a
+naming scheme stands for, and the catalog is where that convention is written
+down.
 
 As an example, the skills that ship with
 [claude-setup](https://github.com/jbo-tech/claude-setup) use this convention:
