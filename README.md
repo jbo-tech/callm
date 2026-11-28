@@ -95,6 +95,28 @@ models:
     model: gpt-5.4-mini
 ```
 
+### Names and tags
+
+callm knows two things about an entry: its **name**, which is what you call,
+and its **tags**, which only serve `callm models --tag T`. callm gives tags no
+meaning of its own. The caller decides what a tag or a naming scheme stands
+for, and the catalog is where that convention is written down.
+
+As an example, the skills that ship with
+[claude-setup](https://github.com/jbo-tech/claude-setup) use this convention:
+
+| Convention | Meaning | Why it is separate |
+|---|---|---|
+| tag `sparring` | API models a sparring session can ask | they only answer: no files, billed per token, fast |
+| tag `panel` | the subset asked by default, one per model family | asking every partner costs more and adds little |
+| tag `sparring-cli` | opencode models used as sparring partners | they are agents that read the project themselves, run on a subscription, are slower, and must always be called with `--mode read_only` |
+| tag `delegate` | the routes of `/delegate` | agents that edit the working directory |
+| name `delegate-<task>` | one route per kind of task (`coding`, `python`, `architecture`, `marketing`, and `default`) | `/delegate --task coding` calls `delegate-coding`: the task picks the model with the best cost for that work |
+
+The task is part of the name rather than a field, because callm resolves names
+and nothing else. Adding a task means adding one entry, and its `description`
+records its tier and purpose.
+
 `callm models [--tag T] [--check]` lists the catalog. `--check` verifies that
 each API key is set and that each opencode model is still listed by
 `opencode models`.
